@@ -5,12 +5,15 @@
 
 #define CINEMA_2K_24 1
 #define CINEMA_2K_48 2
-#define CINEMA_4K_24 3
+#define CINEMA_4K 3
 
 #define DCP_BIT_DEPTH    12
 #define DCP_NUM_COMPS    3
 #define DCP_DWT_2K       5
 #define DCP_DWT_4K       6
+
+#define DCP_GUARD_BITS_2K "GUARD_BITS=1"
+#define DCP_GUARD_BITS_4K "GUARD_BITS=2"
 
 typedef struct {
     uint8_t *data;
@@ -84,6 +87,7 @@ uint8_t* openjpeg_encode_xyz(
     int height,
     int cinemaProfile,
     int maxCodestreamSize,
+    int maxComponentSize,
     int* outputSize
 ) {
     opj_cparameters_t parameters;
@@ -101,19 +105,23 @@ uint8_t* openjpeg_encode_xyz(
     parameters.cp_comment = "libdcp";
 
     int numDwtLevels;
+    const char *guardBitsOption;
     switch (cinemaProfile) {
         case CINEMA_2K_24:
         case CINEMA_2K_48:
             parameters.rsiz = OPJ_PROFILE_CINEMA_2K;
             numDwtLevels = DCP_DWT_2K;
+            guardBitsOption = DCP_GUARD_BITS_2K;
             break;
-        case CINEMA_4K_24:
+        case CINEMA_4K:
             parameters.rsiz = OPJ_PROFILE_CINEMA_4K;
             numDwtLevels = DCP_DWT_4K;
+            guardBitsOption = DCP_GUARD_BITS_4K;
             break;
         default:
             parameters.rsiz = OPJ_PROFILE_CINEMA_2K;
             numDwtLevels = DCP_DWT_2K;
+            guardBitsOption = DCP_GUARD_BITS_2K;
             break;
     }
 
@@ -151,7 +159,9 @@ uint8_t* openjpeg_encode_xyz(
 
     if (maxCodestreamSize > 0) {
         parameters.max_cs_size = maxCodestreamSize;
-        parameters.max_comp_size = maxCodestreamSize;
+    }
+    if (maxComponentSize > 0) {
+        parameters.max_comp_size = maxComponentSize;
     }
 
     opj_image_cmptparm_t cmptparm[DCP_NUM_COMPS];
@@ -200,7 +210,7 @@ uint8_t* openjpeg_encode_xyz(
         return NULL;
     }
 
-    const char* extra_options[] = {"GUARD_BITS=1", NULL};
+    const char* extra_options[] = {guardBitsOption, NULL};
     if (!opj_encoder_set_extra_options(codec, extra_options)) {
         opj_destroy_codec(codec);
         opj_image_destroy(image);
@@ -306,9 +316,10 @@ static OPJ_OFF_T mem_read_skip(OPJ_OFF_T p_nb_bytes, void *p_user_data) {
     return skipped;
 }
 
-int32_t* openjpeg_decode_j2k(
+static int32_t* decode_j2k(
     uint8_t* j2kData,
     int j2kSize,
+    int reduce,
     int* outWidth,
     int* outHeight,
     int* outNumComps,
@@ -329,9 +340,14 @@ int32_t* openjpeg_decode_j2k(
         fprintf(stderr, "[DCP Decode] Invalid input: data=%p size=%d\n", (void*)j2kData, j2kSize);
         return NULL;
     }
+    if (reduce < 0) {
+        fprintf(stderr, "[DCP Decode] Invalid resolution reduction: %d\n", reduce);
+        return NULL;
+    }
 
     opj_set_default_decoder_parameters(&parameters);
     parameters.decod_format = 0;
+    parameters.cp_reduce = (OPJ_UINT32)reduce;
 
     codec = opj_create_decompress(OPJ_CODEC_J2K);
     if (!codec) {
@@ -375,13 +391,11 @@ int32_t* openjpeg_decode_j2k(
         return NULL;
     }
 
-    OPJ_UINT32 width  = image->x1 - image->x0;
-    OPJ_UINT32 height = image->y1 - image->y0;
     OPJ_UINT32 numComps = image->numcomps;
     OPJ_UINT32 bitDepth = image->comps[0].prec;
 
-    fprintf(stderr, "[DCP Decode] Header: %ux%u, %u components, %u-bit\n",
-            width, height, numComps, bitDepth);
+    fprintf(stderr, "[DCP Decode] Header: %ux%u, %u components, %u-bit, reduce %d\n",
+            image->x1 - image->x0, image->y1 - image->y0, numComps, bitDepth, reduce);
 
     if (!opj_decode(codec, stream, image)) {
         fprintf(stderr, "[DCP Decode] opj_decode failed\n");
@@ -395,9 +409,20 @@ int32_t* openjpeg_decode_j2k(
         fprintf(stderr, "[DCP Decode] opj_end_decompress failed\n");
     }
 
+    OPJ_UINT32 width  = image->comps[0].w;
+    OPJ_UINT32 height = image->comps[0].h;
+
     for (OPJ_UINT32 c = 0; c < numComps; c++) {
         if (!image->comps[c].data) {
             fprintf(stderr, "[DCP Decode] Component %u has no data\n", c);
+            opj_image_destroy(image);
+            opj_stream_destroy(stream);
+            opj_destroy_codec(codec);
+            return NULL;
+        }
+        if (image->comps[c].w != width || image->comps[c].h != height) {
+            fprintf(stderr, "[DCP Decode] Component %u is %ux%u, not %ux%u\n",
+                    c, image->comps[c].w, image->comps[c].h, width, height);
             opj_image_destroy(image);
             opj_stream_destroy(stream);
             opj_destroy_codec(codec);
@@ -435,4 +460,27 @@ int32_t* openjpeg_decode_j2k(
     opj_destroy_codec(codec);
 
     return outputBuffer;
+}
+
+int32_t* openjpeg_decode_j2k(
+    uint8_t* j2kData,
+    int j2kSize,
+    int* outWidth,
+    int* outHeight,
+    int* outNumComps,
+    int* outBitDepth
+) {
+    return decode_j2k(j2kData, j2kSize, 0, outWidth, outHeight, outNumComps, outBitDepth);
+}
+
+int32_t* openjpeg_decode_j2k_reduced(
+    uint8_t* j2kData,
+    int j2kSize,
+    int reduce,
+    int* outWidth,
+    int* outHeight,
+    int* outNumComps,
+    int* outBitDepth
+) {
+    return decode_j2k(j2kData, j2kSize, reduce, outWidth, outHeight, outNumComps, outBitDepth);
 }
