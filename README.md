@@ -57,6 +57,11 @@ ASSETMAP, VOLINDEX, KDM, DKDM, or encrypted AS-DCP packages.
 OpenJPEG is developed by the OpenJPEG project and is licensed under the
 2-clause BSD License. See `NOTICE`.
 
+## Development
+
+Run `npm ci`, then `npm run lint`, `npm run format:check` and `npm test`.
+`npm run format` applies the Prettier style.
+
 ## License
 
 The FilmProcessor wrapper and build script are licensed under BSD-2-Clause.

@@ -14,7 +14,10 @@
   "scripts": {
     "test": "node --test test/package.test.js",
     "scan": "node scripts/security-scan.js",
-    "test:wasm": "node --test test/wasm-regression.js test/wasm-guard-bits.js"
+    "test:wasm": "node --test test/wasm-regression.js test/wasm-guard-bits.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "keywords": [
     "openjpeg",
@@ -34,5 +37,11 @@
   "homepage": "https://github.com/filmprocessor/filmprocessor-openjpeg-dcp-wasm#readme",
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "globals": "16.5.0",
+    "prettier": "3.10.2"
   }
 }

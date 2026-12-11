@@ -1,21 +1,21 @@
-import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const WASM_DIR = path.join(__dirname, "..", "dist");
+const WASM_DIR = path.join(__dirname, '..', 'dist');
 
-const resolveOpenJPEGCinemaMode = ({rsiz, fps}) => rsiz === 4 ? 3 : fps > 30 ? 2 : 1;
-const getOpenJPEGMaxCodestreamSize = (fps) => Math.floor(250000000 / 8 / fps * 0.95);
-const getOpenJPEGMaxComponentSize = (fps) => Math.floor(200000000 / 8 / fps * 0.95);
+const resolveOpenJPEGCinemaMode = ({ rsiz, fps }) => (rsiz === 4 ? 3 : fps > 30 ? 2 : 1);
+const getOpenJPEGMaxCodestreamSize = (fps) => Math.floor((250000000 / 8 / fps) * 0.95);
+const getOpenJPEGMaxComponentSize = (fps) => Math.floor((200000000 / 8 / fps) * 0.95);
 const { default: createOpenJPEGModule } = await import(
-  pathToFileURL(path.join(WASM_DIR, "openjpeg-dcp.js")).href
+  pathToFileURL(path.join(WASM_DIR, 'openjpeg-dcp.js')).href
 );
 
 const Module = await createOpenJPEGModule({
-  wasmBinary: readFileSync(path.join(WASM_DIR, "openjpeg-dcp.wasm")),
+  wasmBinary: readFileSync(path.join(WASM_DIR, 'openjpeg-dcp.wasm')),
   print() {},
   printErr() {},
 });
@@ -38,9 +38,9 @@ function encode(profileConfig) {
   const sizePtr = Module._malloc(4);
   Module.HEAP32.set(samples, inputPtr >> 2);
   const outputPtr = Module.ccall(
-    "openjpeg_encode_xyz",
-    "number",
-    ["number", "number", "number", "number", "number", "number", "number"],
+    'openjpeg_encode_xyz',
+    'number',
+    ['number', 'number', 'number', 'number', 'number', 'number', 'number'],
     [
       inputPtr,
       WIDTH,
@@ -51,10 +51,10 @@ function encode(profileConfig) {
       sizePtr,
     ],
   );
-  const size = Module.getValue(sizePtr, "i32");
+  const size = Module.getValue(sizePtr, 'i32');
   Module._free(inputPtr);
   Module._free(sizePtr);
-  assert.ok(outputPtr && size > 0, "encode returned no codestream");
+  assert.ok(outputPtr && size > 0, 'encode returned no codestream');
   const codestream = Module.HEAPU8.slice(outputPtr, outputPtr + size);
   Module._openjpeg_free_buffer(outputPtr);
   return codestream;
@@ -62,7 +62,7 @@ function encode(profileConfig) {
 
 function mainHeaderGuardBits(codestream) {
   const view = new DataView(codestream.buffer, codestream.byteOffset, codestream.byteLength);
-  assert.equal(view.getUint16(0), 0xff4f, "codestream does not start with SOC");
+  assert.equal(view.getUint16(0), 0xff4f, 'codestream does not start with SOC');
   const guardBits = [];
   let offset = 2;
   while (offset + 4 <= codestream.byteLength) {
@@ -82,13 +82,13 @@ function mainHeaderGuardBits(codestream) {
 for (const fps of [24, 48]) {
   test(`2K cinema profile at ${fps} fps writes 1 guard bit`, () => {
     const guardBits = mainHeaderGuardBits(encode({ rsiz: 0x0003, fps }));
-    assert.ok(guardBits.length > 0, "no QCD marker in the main header");
+    assert.ok(guardBits.length > 0, 'no QCD marker in the main header');
     assert.deepEqual(new Set(guardBits), new Set([1]));
   });
 }
 
-test("4K cinema profile writes 2 guard bits", () => {
+test('4K cinema profile writes 2 guard bits', () => {
   const guardBits = mainHeaderGuardBits(encode({ rsiz: 0x0004, fps: 24 }));
-  assert.ok(guardBits.length > 0, "no QCD marker in the main header");
+  assert.ok(guardBits.length > 0, 'no QCD marker in the main header');
   assert.deepEqual(new Set(guardBits), new Set([2]));
 });

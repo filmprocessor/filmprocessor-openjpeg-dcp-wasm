@@ -1,9 +1,9 @@
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
-const root = new URL("..", import.meta.url).pathname;
+const root = new URL('..', import.meta.url).pathname;
 const self = new URL(import.meta.url).pathname;
-const ignoredDirs = new Set([".git", "node_modules", "coverage", "build", "dist"]);
+const ignoredDirs = new Set(['.git', 'node_modules', 'coverage', 'build', 'dist']);
 const suspicious = [
   /(?:ghp|gho|github_pat)_[A-Za-z0-9_]+/,
   /sk_(?:live|test)_[A-Za-z0-9]+/,
@@ -25,7 +25,7 @@ async function* files(dir) {
 let failed = false;
 for await (const file of files(root)) {
   if (file === self) continue;
-  const text = await readFile(file, "utf8").catch(() => "");
+  const text = await readFile(file, 'utf8').catch(() => '');
   for (const pattern of suspicious) {
     if (pattern.test(text)) {
       console.error(`Suspicious content matched ${pattern} in ${file}`);
@@ -35,4 +35,4 @@ for await (const file of files(root)) {
 }
 
 if (failed) process.exit(1);
-console.log("Security scan passed");
+console.log('Security scan passed');

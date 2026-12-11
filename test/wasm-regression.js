@@ -1,21 +1,21 @@
-import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const WASM_DIR = path.join(__dirname, "..", "dist");
+const WASM_DIR = path.join(__dirname, '..', 'dist');
 
-const resolveOpenJPEGCinemaMode = ({rsiz, fps}) => rsiz === 4 ? 3 : fps > 30 ? 2 : 1;
-const getOpenJPEGMaxCodestreamSize = (fps) => Math.floor(250000000 / 8 / fps * 0.95);
-const getOpenJPEGMaxComponentSize = (fps) => Math.floor(200000000 / 8 / fps * 0.95);
+const resolveOpenJPEGCinemaMode = ({ rsiz, fps }) => (rsiz === 4 ? 3 : fps > 30 ? 2 : 1);
+const getOpenJPEGMaxCodestreamSize = (fps) => Math.floor((250000000 / 8 / fps) * 0.95);
+const getOpenJPEGMaxComponentSize = (fps) => Math.floor((200000000 / 8 / fps) * 0.95);
 const { default: createOpenJPEGModule } = await import(
-  pathToFileURL(path.join(WASM_DIR, "openjpeg-dcp.js")).href
+  pathToFileURL(path.join(WASM_DIR, 'openjpeg-dcp.js')).href
 );
 
 const Module = await createOpenJPEGModule({
-  wasmBinary: readFileSync(path.join(WASM_DIR, "openjpeg-dcp.wasm")),
+  wasmBinary: readFileSync(path.join(WASM_DIR, 'openjpeg-dcp.wasm')),
   print() {},
   printErr() {},
 });
@@ -37,9 +37,9 @@ function encode(profileConfig) {
   const sizePtr = Module._malloc(4);
   Module.HEAP32.set(samples, inputPtr >> 2);
   const outputPtr = Module.ccall(
-    "openjpeg_encode_xyz",
-    "number",
-    ["number", "number", "number", "number", "number", "number", "number"],
+    'openjpeg_encode_xyz',
+    'number',
+    ['number', 'number', 'number', 'number', 'number', 'number', 'number'],
     [
       inputPtr,
       WIDTH,
@@ -50,10 +50,10 @@ function encode(profileConfig) {
       sizePtr,
     ],
   );
-  const size = Module.getValue(sizePtr, "i32");
+  const size = Module.getValue(sizePtr, 'i32');
   Module._free(inputPtr);
   Module._free(sizePtr);
-  assert.ok(outputPtr && size > 0, "encode returned no codestream");
+  assert.ok(outputPtr && size > 0, 'encode returned no codestream');
   const codestream = Module.HEAPU8.slice(outputPtr, outputPtr + size);
   Module._openjpeg_free_buffer(outputPtr);
   return codestream;
@@ -63,15 +63,26 @@ function decode(codestream, reduce) {
   const inputPtr = Module._malloc(codestream.length);
   Module.HEAPU8.set(codestream, inputPtr);
   const out = Module._malloc(16);
-  const resultPtr = reduce === null
-    ? Module._openjpeg_decode_j2k(inputPtr, codestream.length, out, out + 4, out + 8, out + 12)
-    : Module._openjpeg_decode_j2k_reduced(inputPtr, codestream.length, reduce, out, out + 4, out + 8, out + 12);
-  const width = Module.getValue(out, "i32");
-  const height = Module.getValue(out + 4, "i32");
-  const numComps = Module.getValue(out + 8, "i32");
-  const bitDepth = Module.getValue(out + 12, "i32");
+  const resultPtr =
+    reduce === null
+      ? Module._openjpeg_decode_j2k(inputPtr, codestream.length, out, out + 4, out + 8, out + 12)
+      : Module._openjpeg_decode_j2k_reduced(
+          inputPtr,
+          codestream.length,
+          reduce,
+          out,
+          out + 4,
+          out + 8,
+          out + 12,
+        );
+  const width = Module.getValue(out, 'i32');
+  const height = Module.getValue(out + 4, 'i32');
+  const numComps = Module.getValue(out + 8, 'i32');
+  const bitDepth = Module.getValue(out + 12, 'i32');
   const samples = resultPtr
-    ? new Int32Array(Module.HEAP32.buffer.slice(resultPtr, resultPtr + width * height * numComps * 4))
+    ? new Int32Array(
+        Module.HEAP32.buffer.slice(resultPtr, resultPtr + width * height * numComps * 4),
+      )
     : null;
   if (resultPtr) Module._openjpeg_free_buffer(resultPtr);
   Module._free(inputPtr);
@@ -105,16 +116,22 @@ function meanDifferenceFromBoxAverage(full, half) {
 }
 
 for (const [label, profile, levels] of [
-  ["4K", { rsiz: 0x0004, fps: 24 }, 7],
-  ["2K", { rsiz: 0x0003, fps: 24 }, 6],
+  ['4K', { rsiz: 0x0004, fps: 24 }, 7],
+  ['2K', { rsiz: 0x0003, fps: 24 }, 6],
 ]) {
   const codestream = encode(profile);
 
   test(`${label}: reducing by nothing is the full-resolution decode, sample for sample`, () => {
     const full = decode(codestream, null);
     const same = decode(codestream, 0);
-    assert.deepEqual([full.width, full.height, full.numComps, full.bitDepth], [WIDTH, HEIGHT, 3, 12]);
-    assert.deepEqual([same.width, same.height, same.numComps, same.bitDepth], [WIDTH, HEIGHT, 3, 12]);
+    assert.deepEqual(
+      [full.width, full.height, full.numComps, full.bitDepth],
+      [WIDTH, HEIGHT, 3, 12],
+    );
+    assert.deepEqual(
+      [same.width, same.height, same.numComps, same.bitDepth],
+      [WIDTH, HEIGHT, 3, 12],
+    );
     assert.deepEqual(same.samples, full.samples);
   });
 
@@ -130,7 +147,7 @@ for (const [label, profile, levels] of [
 
   test(`${label}: a reduction that leaves no resolution level is refused`, () => {
     const smallest = decode(codestream, levels - 1);
-    assert.ok(smallest.resultPtr, "the lowest level still decodes");
+    assert.ok(smallest.resultPtr, 'the lowest level still decodes');
     assert.equal(smallest.width, Math.ceil(WIDTH / 2 ** (levels - 1)));
     const none = decode(codestream, levels);
     assert.equal(none.resultPtr, 0);
